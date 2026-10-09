@@ -17,6 +17,7 @@ namespace HECSFramework.Core.Generator
         public const string ContainerSuffix = "Container";
         public const string FastContainerSuffix = "FastContainer";
         public const string ResolverContainerSuffix = "ResolverContainer";
+        public const string ResolverRegistrationSuffix = "ResolverRegistration";
         public const string TypeContainersRegistry = "TypeContainersRegistry";
 
         /// <summary>
@@ -35,7 +36,9 @@ namespace HECSFramework.Core.Generator
         }
 
         #region ComponentContainer
-        public string GetComponentContainer(LinkedNode component, bool withResolvers)
+        //контейнер не зависит от no_resolvers: сериализационная часть лежит отдельным файлом
+        //в Resolvers/ (GetComponentResolverRegistrationFile), и прогон без резолверов её не трогает
+        public string GetComponentContainer(LinkedNode component)
         {
             var name = component.Name;
             var hash = IndexGenerator.GetIndexForType(name);
@@ -46,50 +49,60 @@ namespace HECSFramework.Core.Generator
             tree.Add(usings);
             usings.AddUnique(new UsingSyntax("System"));
             usings.AddUnique(new UsingSyntax("Components"));
-
-            if (withResolvers)
-            {
-                usings.AddUnique(new UsingSyntax("MessagePack"));
-                AddNamespaces(usings, name);
-                usings.Add(new ParagraphSyntax());
-
-                //partial-объявления IData мержатся; ключ Union = TypeHashCode типа — стабилен и локален.
-                //атрибут стоит вне неймспейса, а резолвер живёт в DefaultNameSpace — имя только полное
-                tree.Add(new TabSimpleSyntax(0, $"[Union({hash}, typeof({DefaultNameSpace}.{name}{Resolver}))]"));
-                tree.Add(new TabSimpleSyntax(0, "public partial interface IData { }"));
-                tree.Add(new ParagraphSyntax());
-            }
-            else
-            {
-                AddNamespaces(usings, name);
-                usings.Add(new ParagraphSyntax());
-            }
+            AddNamespaces(usings, name);
+            usings.Add(new ParagraphSyntax());
 
             tree.Add(new NameSpaceSyntax(DefaultNameSpace));
             tree.Add(new LeftScopeSyntax());
 
             tree.Add(GetRegistryRecord(name + ContainerSuffix));
 
-            //сам контейнер: данные типа, провайдер компонента для мира и регистрация его резолверов
-            var interfaces = withResolvers ? "IComponentContainer, IResolverContainer" : "IComponentContainer";
-            tree.Add(new TabSimpleSyntax(1, $"public sealed class {name}{ContainerSuffix} : {interfaces}"));
+            tree.Add(new TabSimpleSyntax(1, $"public sealed partial class {name}{ContainerSuffix} : IComponentContainer"));
             tree.Add(new LeftScopeSyntax(1));
             tree.Add(new TabSimpleSyntax(2, $"public Type ComponentType => typeof({name});"));
             tree.Add(new TabSimpleSyntax(2, $"public int TypeHashCode => {hash};"));
             tree.Add(new TabSimpleSyntax(2, $"public IComponent Factory() => new {name}();"));
             tree.Add(new TabSimpleSyntax(2, $"public void RegisterWorld(World world) => ComponentProvider<{name}>.RegisterWorld(world);"));
-
-            if (withResolvers)
-                tree.Add(new TabSimpleSyntax(2, $"public void RegisterResolvers(ResolversMap map) => map.RegisterResolver_{name}();"));
-
             tree.Add(new RightScopeSyntax(1));
 
-            //часть ResolversMap: сериализация компонента (бывшие switch-и MapResolver.cs)
-            if (withResolvers)
-            {
-                tree.Add(new ParagraphSyntax());
-                tree.Add(GetComponentResolverRegistration(name, hash));
-            }
+            tree.Add(new RightScopeSyntax());
+            return tree.ToString();
+        }
+
+        /// <summary>
+        /// Сериализационная часть контейнера компонента: Union в IData, IResolverContainer
+        /// и часть ResolversMap (бывшие switch-и MapResolver.cs). Пишется только с резолверами.
+        /// </summary>
+        public string GetComponentResolverRegistrationFile(LinkedNode component)
+        {
+            var name = component.Name;
+            var hash = IndexGenerator.GetIndexForType(name);
+
+            var tree = new TreeSyntaxNode();
+            var usings = new TreeSyntaxNode();
+
+            tree.Add(usings);
+            usings.AddUnique(new UsingSyntax("System"));
+            usings.AddUnique(new UsingSyntax("Components"));
+            usings.AddUnique(new UsingSyntax("MessagePack"));
+            AddNamespaces(usings, name);
+            usings.Add(new ParagraphSyntax());
+
+            //partial-объявления IData мержатся; ключ Union = TypeHashCode типа — стабилен и локален.
+            //атрибут стоит вне неймспейса, а резолвер живёт в DefaultNameSpace — имя только полное
+            tree.Add(new TabSimpleSyntax(0, $"[Union({hash}, typeof({DefaultNameSpace}.{name}{Resolver}))]"));
+            tree.Add(new TabSimpleSyntax(0, "public partial interface IData { }"));
+            tree.Add(new ParagraphSyntax());
+
+            tree.Add(new NameSpaceSyntax(DefaultNameSpace));
+            tree.Add(new LeftScopeSyntax());
+
+            tree.Add(new TabSimpleSyntax(1, $"public sealed partial class {name}{ContainerSuffix} : IResolverContainer"));
+            tree.Add(new LeftScopeSyntax(1));
+            tree.Add(new TabSimpleSyntax(2, $"public void RegisterResolvers(ResolversMap map) => map.RegisterResolver_{name}();"));
+            tree.Add(new RightScopeSyntax(1));
+            tree.Add(new ParagraphSyntax());
+            tree.Add(GetComponentResolverRegistration(name, hash));
 
             tree.Add(new RightScopeSyntax());
             return tree.ToString();

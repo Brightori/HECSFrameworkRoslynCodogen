@@ -125,6 +125,7 @@ PublishProfiles/MacOs Profile.pubxml      — публикация под macOS
 | Исходник генератора | Выходной файл(ы) |
 |---|---|
 | `ContainersGeneration.GetComponentContainer` | `Containers/<X>Container.cs` (компонент) |
+| `ContainersGeneration.GetComponentResolverRegistrationFile` | `Resolvers/<X>ResolverRegistration.cs` |
 | `ContainersGeneration.GetSystemContainerFile` | `Containers/<X>Container.cs` (система) |
 | `ContainersGeneration.GetFastComponentContainer` | `Containers/<X>FastContainer.cs` |
 | `ContainersGeneration.GetCustomResolverRegistration` | `Containers/<X>ResolverContainer.cs` |

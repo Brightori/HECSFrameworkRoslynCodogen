@@ -141,7 +141,7 @@ isHaveReact = Name.Contains("React")     // эвристика!
 
 Перед генерацией `SaveFiles` удаляет легаси-файлы: монолиты `TypeProvider.cs`, `SystemBindings.cs`, `ComponentsWorldPart.cs`, `FastWorldPart.cs`, `MapResolver.cs`, `CustomAndUniversalResolvers.cs`, `HECSMasks.cs`, `WorldRegistration.cs` и контейнеры со старыми именами `Containers/*.Container.cs`, `*.FastContainer.cs`, `*.CustomResolver.cs` (`DeleteLegacyContainers`).
 
-> 🧹 Каждый прогон после записи из `Containers/`, `Resolvers/`, `FastComponentsProviders/` удаляются все `.cs` (с `.meta`), которых этот прогон не породил; в прогоне с `no_resolvers` чистится только `Containers/`, а `*FastContainer.cs` / `*ResolverContainer.cs` не трогаются (`DeleteOrphans`, счётчик «удалено осиротевших» в итоговой строке). При `force_rebuild` эти директории **полностью очищаются** (`CleanDirectory`) и пишутся без сверки.
+> 🧹 Каждый прогон после записи из `Containers/`, `Resolvers/`, `FastComponentsProviders/` удаляются все `.cs` (с `.meta`), которых этот прогон не породил; в прогоне с `no_resolvers` чистится только `Containers/`, а `*FastContainer.cs` / `*ResolverContainer.cs` не трогаются, как и `Resolvers/` (`DeleteOrphans`, счётчик «удалено осиротевших» в итоговой строке). При `force_rebuild` эти директории **полностью очищаются** (`CleanDirectory`) и пишутся без сверки.
 
 ### 8.1 Всегда
 
@@ -149,7 +149,7 @@ isHaveReact = Name.Contains("React")     // эвристика!
 
 | Файл | Метод | Что внутри |
 |---|---|---|
-| `HECSGenerated/Containers/<X>Container.cs` (компонент) | `GetComponentContainer()` | строка регистрации в `TypeContainersRegistry` + `sealed class <X>Container : IComponentContainer` (`ComponentType`, `TypeHashCode`, `Factory()`, `RegisterWorld(world)` → `ComponentProvider<X>.RegisterWorld(world)`). При `resolversNeeded` ещё `IResolverContainer` (`RegisterResolvers(map)` → `map.RegisterResolver_<X>()`), partial `ResolversMap` с `internal void RegisterResolver_<X>()` и `[Union(TypeHashCode, …)]` на `IData` |
+| `HECSGenerated/Containers/<X>Container.cs` (компонент) | `GetComponentContainer()` | строка регистрации в `TypeContainersRegistry` + `sealed partial class <X>Container : IComponentContainer` (`ComponentType`, `TypeHashCode`, `Factory()`, `RegisterWorld(world)` → `ComponentProvider<X>.RegisterWorld(world)`). От `resolversNeeded` не зависит: сериализационная часть — в `Resolvers/<X>ResolverRegistration.cs` (§8.2) |
 | `HECSGenerated/Containers/<X>Container.cs` (система) | `GetSystemContainerFile()` | строка регистрации + `sealed class <X>Container : ISystemContainer` с `BindSystem`/`UnBindSystem` (см. §9) |
 
 Строка регистрации — partial-часть рукописного `TypeContainersRegistry` (ядро):
@@ -169,6 +169,7 @@ internal static partial class TypeContainersRegistry
 |---|---|
 | `HECSGenerated/ResolversMapRuntime.cs` | `GetResolversMapRuntime()` — стабильная инфраструктура `ResolversMap`: словари по хешам; `CollectRegistrations()` = `foreach (var container in TypesMap.GetContainers<IResolverContainer>()) container.RegisterResolvers(this);` |
 | `HECSGenerated/Resolvers/<X>Resolver.cs` | `GetSerializationResolvers()`; для `[HECSResolver]`-классов — `GetUniversalResolverFile()` |
+| `HECSGenerated/Resolvers/<X>ResolverRegistration.cs` | `GetComponentResolverRegistrationFile()` — `[Union(TypeHashCode, …)]` на `IData`, partial `<X>Container : IResolverContainer` (`RegisterResolvers(map)` → `map.RegisterResolver_<X>()`) и partial `ResolversMap` с `internal void RegisterResolver_<X>()`. Без `resolversNeeded` не пишется и не удаляется; компоненты без этого файла перечисляются строкой `ВНИМАНИЕ:` (`WarnComponentsWithoutSerialization`) |
 | `HECSGenerated/Containers/<X>FastContainer.cs` | `GetFastComponentContainer()` — строка регистрации + `IFastComponentContainer` (`RegisterWorld`/`UnRegisterWorld` → `FastComponentProvider<X>`) для каждого `IFastComponent` |
 | `HECSGenerated/Containers/<X>ResolverContainer.cs` | `GetCustomResolverRegistration()` — строка регистрации + `IResolverContainer` и `internal void RegisterCustom_<X>()` в `ResolversMap` |
 | `HECSGenerated/FastComponentsProviders/<X>FastProvider.cs` | `GetProvidersForFastComponent()` |

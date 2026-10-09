@@ -113,6 +113,10 @@ namespace RoslynHECS
 
         static async Task Main(string[] args)
         {
+            //перенаправленный вывод читает Unity-обёртка в UTF-8; без этого кириллица уходит в OEM-кодировке
+            if (Console.IsOutputRedirected)
+                Console.OutputEncoding = Encoding.UTF8;
+
             CheckArgs(args);
 
             Console.WriteLine($"Путь: {ScriptsPath}");
@@ -490,7 +494,7 @@ namespace RoslynHECS
                 if (component.IsAbstract)
                     continue;
 
-                SaveToFile($"{component.Name}{ContainerSuffix}.cs", processGeneration.GetComponentContainer(component, resolversNeeded), containersPath);
+                SaveToFile($"{component.Name}{ContainerSuffix}.cs", processGeneration.GetComponentContainer(component), containersPath);
             }
 
             foreach (var system in systemOverData.Values)
@@ -510,6 +514,14 @@ namespace RoslynHECS
 
                 foreach (var c in resolvers)
                     SaveToFile(c.name, c.content, resolversPath);
+
+                foreach (var component in componentOverData.Values)
+                {
+                    if (component.IsAbstract)
+                        continue;
+
+                    SaveToFile($"{component.Name}{ResolverRegistrationSuffix}.cs", processGeneration.GetComponentResolverRegistrationFile(component), resolversPath);
+                }
 
                 foreach (var c in fastComponentProviders)
                     SaveToFile(c.fileName, c.data, fastProvidersPath);
@@ -572,7 +584,10 @@ namespace RoslynHECS
             if (resolversNeeded)
                 DeleteOrphans(new[] { containersPath, resolversPath, fastProvidersPath }, generatedFiles, _ => false);
             else
+            {
                 DeleteOrphans(new[] { containersPath }, generatedFiles, IsResolversOnlyContainer);
+                WarnComponentsWithoutSerialization(resolversPath);
+            }
 
             timer.Stop();
 
@@ -581,6 +596,24 @@ namespace RoslynHECS
 
         private static StringComparer PathComparer
             => OperatingSystem.IsLinux() ? StringComparer.Ordinal : StringComparer.OrdinalIgnoreCase;
+
+        //прогон с no_resolvers не пишет Resolvers/, поэтому новый компонент остаётся без сериализации,
+        //а проект при этом компилируется. Строку с префиксом "ВНИМАНИЕ:" Unity-обёртка поднимает в LogWarning
+        private static void WarnComponentsWithoutSerialization(string resolversPath)
+        {
+            var missing = componentOverData.Values
+                .Where(c => !c.IsAbstract && !File.Exists(resolversPath + $"{c.Name}{ResolverRegistrationSuffix}.cs"))
+                .Select(c => c.Name)
+                .OrderBy(n => n, StringComparer.Ordinal)
+                .ToList();
+
+            if (missing.Count == 0)
+                return;
+
+            const int shown = 10;
+            var names = string.Join(", ", missing.Take(shown)) + (missing.Count > shown ? $" и ещё {missing.Count - shown}" : string.Empty);
+            Console.WriteLine($"ВНИМАНИЕ: {missing.Count} компонентов без сериализации ({names}) - запусти кодген с сериализацией");
+        }
 
         private static bool IsResolversOnlyContainer(string fileName)
             => fileName.EndsWith(FastContainerSuffix + ".cs", StringComparison.Ordinal)

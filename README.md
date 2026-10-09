@@ -33,10 +33,12 @@ dotnet run --project RoslynHECS -- path:/repo/Server/ server
 | `path:<путь>` | папка с исходниками. **Без него берётся хардкод из `Program.cs`** |
 | `server` | генерат в `<path>/HECSGenerated/` вместо `<path>/Scripts/HECSGenerated/` |
 | `no_blueprints` | не генерировать blueprint'ы |
-| `no_resolvers` | не генерировать резолверы сериализации |
+| `no_resolvers` | не генерировать и не трогать сериализацию (`Resolvers/`, `ResolversMapRuntime.cs`, fast-провайдеры); уже сгенерированная остаётся как есть, компоненты без неё перечисляются строкой `ВНИМАНИЕ:` |
 | `no_commands` | не генерировать `CommandsMap.cs` |
 | `defines:A;B` | символы препроцессора для парсера: без них код под `#if` не виден генератору |
 | `force_rebuild` | очистить `Containers/`, `Resolvers/`, `FastComponentsProviders/` и записать всё заново без сверки с диском |
+
+> Проект, сгенерированный версией, где сериализация жила внутри `Containers/<X>Container.cs`, после обновления генератора надо первым прогнать **без** `no_resolvers`: иначе контейнеры перепишутся без сериализации, а `Resolvers/<X>ResolverRegistration.cs` ещё не будет.
 
 > Нюанс: при запуске **вообще без аргументов** `CommandsMap.cs` не генерируется — см. [CODEGEN_PIPELINE.md §0](docs/CODEGEN_PIPELINE.md).
 
@@ -59,10 +61,11 @@ dotnet run --project RoslynHECS -- path:/repo/Server/ server
 
 | Файл | Содержимое |
 |---|---|
-| `Containers/<X>Container.cs` | контейнер компонента (хеш, фабрика, регистрация провайдера в `World`, при резолверах — их регистрация) или системы (фабрика, подписки на команды, автобиндинг `[Required]`/`[Single]` полей) |
+| `Containers/<X>Container.cs` | контейнер компонента (хеш, фабрика, регистрация провайдера в `World`; от `no_resolvers` не зависит) или системы (фабрика, подписки на команды, автобиндинг `[Required]`/`[Single]` полей) |
 | `Containers/<X>FastContainer.cs` + `FastComponentsProviders/` | регистрация `IFastComponent` в мире и Unity-провайдеры |
 | `Containers/<X>ResolverContainer.cs` | регистрация кастомного резолвера (`[HECSManualResolver]`, `[HECSResolver]`) |
 | `Resolvers/<X>Resolver.cs` | резолверы бинарной сериализации компонентов |
+| `Resolvers/<X>ResolverRegistration.cs` | сериализационная partial-часть контейнера компонента: `[Union]` на `IData`, `IResolverContainer`, `ResolversMap.RegisterResolver_<X>()` |
 | `ResolversMapRuntime.cs` | инфраструктура `ResolversMap`: словари по хешам, наполняются контейнерами |
 | `CommandsMap.cs` | карта сетевых команд + ShortID |
 | `BluePrints/…` | Unity-blueprint'ы компонентов, систем, предикатов, экшенов; blueprint компонента или системы регистрирует пару «тип → blueprint» в рукописном `BluePrintsProvider` (HECS.Unity) |
