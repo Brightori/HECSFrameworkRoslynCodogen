@@ -33,7 +33,7 @@ dotnet run --project RoslynHECS -- path:/repo/Server/ server
 | `path:<путь>` | папка с исходниками. **Без него берётся хардкод из `Program.cs`** |
 | `server` | генерат в `<path>/HECSGenerated/` вместо `<path>/Scripts/HECSGenerated/` |
 | `no_blueprints` | не генерировать blueprint'ы |
-| `no_resolvers` | не генерировать и не трогать сериализацию (`Resolvers/`, `ResolversMapRuntime.cs`, fast-провайдеры); уже сгенерированная остаётся как есть, компоненты без неё перечисляются строкой `ВНИМАНИЕ:` |
+| `no_resolvers` | не генерировать и не трогать сериализацию (`Resolvers/`, `ResolversMapRuntime.cs`, fast-провайдеры); уже сгенерированная остаётся как есть, новый компонент получит её только в полном прогоне |
 | `no_commands` | не генерировать `CommandsMap.cs` |
 | `defines:A;B` | символы препроцессора для парсера: без них код под `#if` не виден генератору |
 | `force_rebuild` | очистить `Containers/`, `Resolvers/`, `FastComponentsProviders/` и записать всё заново без сверки с диском |

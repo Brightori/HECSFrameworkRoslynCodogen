@@ -584,10 +584,7 @@ namespace RoslynHECS
             if (resolversNeeded)
                 DeleteOrphans(new[] { containersPath, resolversPath, fastProvidersPath }, generatedFiles, _ => false);
             else
-            {
                 DeleteOrphans(new[] { containersPath }, generatedFiles, IsResolversOnlyContainer);
-                WarnComponentsWithoutSerialization(resolversPath);
-            }
 
             timer.Stop();
 
@@ -596,24 +593,6 @@ namespace RoslynHECS
 
         private static StringComparer PathComparer
             => OperatingSystem.IsLinux() ? StringComparer.Ordinal : StringComparer.OrdinalIgnoreCase;
-
-        //прогон с no_resolvers не пишет Resolvers/, поэтому новый компонент остаётся без сериализации,
-        //а проект при этом компилируется. Строку с префиксом "ВНИМАНИЕ:" Unity-обёртка поднимает в LogWarning
-        private static void WarnComponentsWithoutSerialization(string resolversPath)
-        {
-            var missing = componentOverData.Values
-                .Where(c => !c.IsAbstract && !File.Exists(resolversPath + $"{c.Name}{ResolverRegistrationSuffix}.cs"))
-                .Select(c => c.Name)
-                .OrderBy(n => n, StringComparer.Ordinal)
-                .ToList();
-
-            if (missing.Count == 0)
-                return;
-
-            const int shown = 10;
-            var names = string.Join(", ", missing.Take(shown)) + (missing.Count > shown ? $" и ещё {missing.Count - shown}" : string.Empty);
-            Console.WriteLine($"ВНИМАНИЕ: {missing.Count} компонентов без сериализации ({names}) - запусти кодген с сериализацией");
-        }
 
         private static bool IsResolversOnlyContainer(string fileName)
             => fileName.EndsWith(FastContainerSuffix + ".cs", StringComparison.Ordinal)
