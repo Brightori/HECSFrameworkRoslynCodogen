@@ -79,6 +79,7 @@ namespace HECSFramework.Core.Generator
                     if (part.MultiArguments)
                     {
                         AddNamespacesForType(part.GenericNameSyntax, usingSpaces);
+                        AddUsingsOfFileForOuterTypes(part.GenericNameSyntax, usingSpaces);
                         bindContainerBody.Tree.Add(new TabSimpleSyntax(3, $"system.Owner.World.AddRequestProvider<{part.GenericNameSyntax.TypeArgumentList.Arguments[0]},{part.GenericNameSyntax.TypeArgumentList.Arguments[1]}>({CurrentSystem});"));
                         unbindContainer.Tree.Add(new TabSimpleSyntax(3, $"system.Owner.World.RemoveRequestProvider<{part.GenericNameSyntax.TypeArgumentList.Arguments[0]},{part.GenericNameSyntax.TypeArgumentList.Arguments[1]}>({CurrentSystem});"));
                     }
@@ -86,6 +87,7 @@ namespace HECSFramework.Core.Generator
                     {
                         //GenericType — строка (может быть и generic вида List<Foo>), разбираем её как тип
                         AddNamespacesForType(SyntaxFactory.ParseTypeName(part.GenericType), usingSpaces);
+                        AddUsingsOfFileForOuterTypes(part.GenericNameSyntax, usingSpaces);
                         bindContainerBody.Tree.Add(new TabSimpleSyntax(3, $"system.Owner.World.AddRequestProvider<{part.GenericType}>({CurrentSystem});"));
                         unbindContainer.Tree.Add(new TabSimpleSyntax(3, $"system.Owner.World.RemoveRequestProvider<{part.GenericType}>({CurrentSystem});"));
                     }
@@ -141,6 +143,7 @@ namespace HECSFramework.Core.Generator
                             AddNamespacesForType(part.GenericNameSyntax, usingSpaces);
                         else
                             AddNamespacesForType(SyntaxFactory.ParseTypeName(part.GenericType), usingSpaces);
+                        AddUsingsOfFileForOuterTypes(part.GenericNameSyntax, usingSpaces);
 
                         bindContainerBody.Tree.Add(new TabSimpleSyntax(3, $"NetworkRequestProcessors<{processorTypes}>.AddProcessor(currentSystem.Owner.World.Index, currentSystem);"));
                         unbindContainer.Tree.Add(new TabSimpleSyntax(3, $"NetworkRequestProcessors<{processorTypes}>.RemoveProcessor(currentSystem.Owner.World.Index, currentSystem);"));
@@ -552,6 +555,60 @@ namespace HECSFramework.Core.Generator
         {
             foreach (var ns in Program.GetNamespacesOfType(typeName))
                 usings.AddUnique(new UsingSyntax(ns));
+        }
+
+        /// <summary>
+        /// Тип из внешней сборки (IReadOnlyList, Vector2, UniTask) в таблице неймспейсов проекта нет,
+        /// и AddNamespacesForType его using не находит. Если в generic-аргументах интерфейса есть
+        /// такое неквалифицированное имя, контейнер берёт using файла, где интерфейс написан:
+        /// там этот тип компилируется. Алиасы и static using не переносятся.
+        /// </summary>
+        public static void AddUsingsOfFileForOuterTypes(GenericNameSyntax generic, ISyntax usings)
+        {
+            if (generic == null || !HasOuterTypeName(generic.TypeArgumentList))
+                return;
+
+            foreach (var directive in UsingsInScope(generic))
+            {
+                if (directive.Alias != null || !directive.StaticKeyword.IsKind(SyntaxKind.None) || directive.Name == null)
+                    continue;
+
+                usings.AddUnique(new UsingSyntax(directive.Name.ToString()));
+            }
+        }
+
+        private static bool HasOuterTypeName(TypeArgumentListSyntax arguments)
+        {
+            foreach (var name in arguments.DescendantNodes().OfType<SimpleNameSyntax>())
+            {
+                if (name.Parent is QualifiedNameSyntax || name.Parent is AliasQualifiedNameSyntax)
+                    continue;
+
+                var text = name.Identifier.ValueText;
+
+                if (Program.GetNamespacesOfType(text).Count == 0 && !GetNameSpaceForCollection(text, out _))
+                    return true;
+            }
+
+            return false;
+        }
+
+        private static IEnumerable<UsingDirectiveSyntax> UsingsInScope(Microsoft.CodeAnalysis.SyntaxNode node)
+        {
+            foreach (var ancestor in node.Ancestors())
+            {
+                switch (ancestor)
+                {
+                    case BaseNamespaceDeclarationSyntax ns:
+                        foreach (var directive in ns.Usings)
+                            yield return directive;
+                        break;
+                    case CompilationUnitSyntax unit:
+                        foreach (var directive in unit.Usings)
+                            yield return directive;
+                        break;
+                }
+            }
         }
 
         //TypeSyntax квалифицирован: в DSL генератора есть одноимённый класс
