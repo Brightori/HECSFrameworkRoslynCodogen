@@ -1185,12 +1185,19 @@ namespace RoslynHECS
 
                     foreach (var part in parts)
                     {
-                        if (part == sys) continue;
                         systemOverData[name].Parts.Add(part);
 
-                        if (interfacesOverData.TryGetValue(part.ToString(), out var node))
+                        var baseList = part.BaseList;
+
+                        if (baseList != null)
                         {
-                            systemOverData[name].Interfaces.Add(node);
+                            foreach (var tp in baseList.Types)
+                            {
+                                if (interfacesOverData.TryGetValue(tp.ToString(), out var node))
+                                {
+                                    systemOverData[name].Interfaces.Add(node);
+                                }
+                            }
                         }
                     }
                 }
